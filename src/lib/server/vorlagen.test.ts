@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Terminplan } from '#lib/rechnung/terminplan.ts';
-import { load } from '../../routes/einstellungen/+page.server';
+import { load } from '../../routes/einstellungen/actual/+page.server';
 import { budgetVorlagen } from './actualAbgleich';
 import { oeffneDatenbank, setzeDatenbank } from './db';
 import { speichereActualStand, speichereRueckstellungen, speichereZuordnung, vervollstaendigeRueckstellung } from './repo';
