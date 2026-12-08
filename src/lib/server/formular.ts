@@ -182,6 +182,7 @@ function pruefeBaustein(b: Roh, wkns: readonly string[]): Baustein | null {
 		case 'gemeinschaft':
 		case 'fixkosten':
 		case 'rest':
+		case 'terminplan':
 			return { typ: b.typ };
 		default:
 			return null;
@@ -230,6 +231,9 @@ export function pruefeAuftraege(roh: unknown, wkns: readonly string[] = []): { a
 		}
 		if (bausteine.some((b) => b.typ === 'rest') && bausteine.length > 1) {
 			return melde(i, 'teile', `„${name}“: „Was übrig bleibt“ lässt sich nicht mit anderem kombinieren.`);
+		}
+		if (bausteine.filter((b) => b.typ === 'terminplan').length > 1) {
+			return melde(i, 'teile', `„${name}“: „Betrag aus Actual“ kann nur einmal vorkommen.`);
 		}
 		const rundung = pruefeRundung(a.rundung);
 		if (rundung === undefined) return melde(i, 'rundung', `„${name}“: Die Rundung ist ungültig.`);

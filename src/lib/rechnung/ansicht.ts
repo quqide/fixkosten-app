@@ -4,7 +4,7 @@
  * `src/lib/server/ansicht.ts`.
  */
 import type { Abgleich } from './abgleich';
-import { berechneAufstellung, type AuftragKonfig, type Kontenmodus } from './aufstellung';
+import { berechneAufstellung, type AuftragKonfig, type AuftragsPlan, type Kontenmodus } from './aufstellung';
 import type { IsoDatum } from './datum';
 import { berechneFixkosten, type FixkostenPosten, type Zeile } from './fixkosten';
 import { berechneGemeinschaft, type Aufteilungsmodell, type Person, type Position } from './gemeinschaft';
@@ -108,6 +108,8 @@ export interface PersonAnsichtEingaben<
 	rueckstellungen: RueckstellungEingabe<R>[];
 	gemeinschaft: GemeinschaftEingaben<K, F>;
 	auftraege: A[];
+	/** Aktive Terminpläne aus Actual je Auftrag, für den Teil „aus Terminplan“ (nur mit Actual). */
+	auftragsPlaene?: Record<string, AuftragsPlan>;
 }
 
 export function berechnePersonAnsicht<
@@ -128,7 +130,8 @@ export function berechnePersonAnsicht<
 		auftraege,
 		rueckstellungen: rueckstellungen.map((r) => ({ name: r.eintrag.name, betragCent: r.rateCent, zielkonto: zielVon(r.eintrag) })),
 		gemeinschaftCent: gemeinschaft.anteil[id].betragCent,
-		fixkostenMonatlichCent: fixkosten.summeMonatlichCent
+		fixkostenMonatlichCent: fixkosten.summeMonatlichCent,
+		terminplaene: e.auftragsPlaene
 	});
 	for (const r of rueckstellungen) {
 		if (r.hinweis && r.eintrag.aktiv && r.eintrag.art !== 'fest') {
