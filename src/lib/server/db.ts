@@ -93,7 +93,7 @@ CREATE TABLE IF NOT EXISTS actual_stand (
 CREATE TABLE IF NOT EXISTS actual_zuordnung (
 	person TEXT NOT NULL CHECK (person IN ('a', 'b')),
 	terminplan TEXT NOT NULL,
-	rolle TEXT NOT NULL CHECK (rolle IN ('fixkosten', 'dauerauftrag', 'ignorieren')),
+	rolle TEXT NOT NULL CHECK (rolle IN ('fixkosten', 'dauerauftrag', 'gehalt', 'ignorieren')),
 	dauerauftrag TEXT,
 	PRIMARY KEY (person, terminplan)
 );
@@ -133,6 +133,7 @@ export function oeffneDatenbank(pfad: string): DatabaseSync {
 		db.exec('PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;');
 		db.exec(SCHEMA);
 		ergaenzeSpalten(db);
+		erlaubeRolleGehalt(db);
 		legePositionenAn(db);
 		transaktion(db, () => {
 			for (const person of ['a', 'b'] as const) legeAuftraegeAn(db, person);
@@ -178,6 +179,32 @@ function ergaenzeSpalten(db: DatabaseSync) {
 		);
 		if (!vorhanden) db.exec(`ALTER TABLE ${tabelle} ADD COLUMN ${spalte} ${definition}`);
 	}
+}
+
+/**
+ * Die Rolle „gehalt“ kam mit Ä1 dazu. SQLite kann eine CHECK-Bedingung nicht ändern, darum wird eine
+ * ältere Tabelle einmal umgebaut. Höchstens ein Terminplan je Person hat die Rolle.
+ */
+function erlaubeRolleGehalt(db: DatabaseSync) {
+	const { sql } = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'actual_zuordnung'").get() as { sql: string };
+	if (!sql.includes("'gehalt'")) {
+		transaktion(db, () => {
+			db.exec(`
+				CREATE TABLE actual_zuordnung_neu (
+					person TEXT NOT NULL CHECK (person IN ('a', 'b')),
+					terminplan TEXT NOT NULL,
+					rolle TEXT NOT NULL CHECK (rolle IN ('fixkosten', 'dauerauftrag', 'gehalt', 'ignorieren')),
+					dauerauftrag TEXT,
+					PRIMARY KEY (person, terminplan)
+				);
+				INSERT INTO actual_zuordnung_neu (person, terminplan, rolle, dauerauftrag)
+					SELECT person, terminplan, rolle, dauerauftrag FROM actual_zuordnung;
+				DROP TABLE actual_zuordnung;
+				ALTER TABLE actual_zuordnung_neu RENAME TO actual_zuordnung;
+			`);
+		});
+	}
+	db.exec("CREATE UNIQUE INDEX IF NOT EXISTS actual_zuordnung_ein_gehalt ON actual_zuordnung (person) WHERE rolle = 'gehalt'");
 }
 
 /** Einmalig: aus Miete, Alltag und Rücklage der ersten Version frei bearbeitbare Positionen machen. */

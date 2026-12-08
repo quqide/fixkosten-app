@@ -85,12 +85,13 @@ export async function holeAusActual(person: PersonId) {
 	speichereActualStand(person, schnappschuss satisfies Schnappschuss);
 	const geaendert = uebernehmeTerminplaene(person, daten.terminplaene);
 
-	const { aufstellung } = personAnsicht(person, stichtag);
+	const { aufstellung, person: mitNetto } = personAnsicht(person, stichtag);
 	const auftragsPlaene = new Map<string, string>();
 	for (const [id, rolle] of rollenVon(person)) if (rolle.typ === 'dauerauftrag') auftragsPlaene.set(rolle.name, id);
 	const abgleich = gleicheAb({
 		buchungen,
-		nettoCent: p.nettoCent,
+		// Das Netto nach diesem Abruf: die Gutschrift, sonst der Gehalts-Terminplan, sonst die Eingabe.
+		nettoCent: mitNetto.nettoCent,
 		dauerauftraege: aufstellung.dauerauftraege,
 		gehaltKategorie: p.actualGehaltKategorie,
 		terminplaene: auftragsPlaene
@@ -155,7 +156,7 @@ function alleWarnungen(person: PersonId): Warnung[] {
 
 function wahlWert(r: Rolle, verknuepfbar: () => number | undefined) {
 	if (r.typ === 'dauerauftrag') return `dauerauftrag:${r.name}`;
-	if (r.typ === 'ignorieren') return 'ignorieren';
+	if (r.typ === 'ignorieren' || r.typ === 'gehalt') return r.typ;
 	const id = verknuepfbar();
 	return id ? `fixkosten:${id}` : 'fixkosten';
 }
@@ -189,7 +190,7 @@ export function zuordnungAnsicht(person: PersonId) {
 			...t,
 			rolle: rollen.get(t.id) ?? null,
 			/** Wert der Auswahl: gespeicherte Rolle, sonst Vorschlag (mit gleichnamigem Posten verknüpft). */
-			wahl: wahlWert(rollen.get(t.id) ?? schlageRolleVor(t, p.actualKontoId, aufstellung.dauerauftraege), () =>
+			wahl: wahlWert(rollen.get(t.id) ?? schlageRolleVor(t, p.actualKontoId, aufstellung.dauerauftraege, p.actualGehaltKategorie), () =>
 				rollen.has(t.id) ? undefined : gleichnamig(t.name)?.id
 			)
 		}));

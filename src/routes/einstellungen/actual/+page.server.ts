@@ -96,6 +96,7 @@ export const actions: Actions = {
 			const wert = String(f.get(`rolle_${t.id}`) ?? '');
 			if (!wert) continue;
 			if (wert === 'ignorieren') liste.push({ terminplan: t.id, rolle: 'ignorieren', dauerauftrag: null });
+			else if (wert === 'gehalt') liste.push({ terminplan: t.id, rolle: 'gehalt', dauerauftrag: null });
 			else if (wert.startsWith('dauerauftrag:')) {
 				liste.push({ terminplan: t.id, rolle: 'dauerauftrag', dauerauftrag: wert.slice('dauerauftrag:'.length) });
 			} else if (wert.startsWith('fixkosten')) {
@@ -112,13 +113,13 @@ export const actions: Actions = {
 		for (const [terminplan, postenId] of verknuepfe) {
 			if (postenId && ladePosten(wer).some((p) => p.id === postenId)) setzeTerminplan(postenId, terminplan);
 		}
-		speichereZuordnung(wer, liste, wer);
+		const namen = new Map(stand.daten.terminplaene.map((t) => [t.id, t.name]));
+		const gehaltGewechselt = speichereZuordnung(wer, liste, wer, (id) => namen.get(id) ?? id);
 		const geaendert = uebernehmeTerminplaene(wer, stand.daten.terminplaene);
-		return {
-			meldung: geaendert
-				? `Zuordnung gespeichert, ${geaendert === 1 ? 'ein Posten' : `${geaendert} Posten`} aus Actual übernommen.`
-				: 'Zuordnung gespeichert.'
-		};
+		const meldung = geaendert
+			? `Zuordnung gespeichert, ${geaendert === 1 ? 'ein Posten' : `${geaendert} Posten`} aus Actual übernommen.`
+			: 'Zuordnung gespeichert.';
+		return { meldung: gehaltGewechselt ? `${meldung} ${gehaltGewechselt}.` : meldung };
 	}
 
 };

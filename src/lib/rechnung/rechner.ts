@@ -119,7 +119,10 @@ export function mitAenderung<
 >(e: PersonAnsichtEingaben<P, F, R, K, A>, a: Aenderung): PersonAnsichtEingaben<P, FixkostenPosten, R, KontoDaten, A> {
 	const ich = e.id === 'a' ? 0 : 1;
 	const nettoIch = a.nettoCent ?? e.person.nettoCent;
-	const netto = (p: Person, i: number) => ({ ...p, nettoCent: i === ich ? nettoIch : (a.nettoAndereCent ?? p.nettoCent) });
+	// Das Netto für den Gemeinschaftsanteil kann ein anderes sein (Gehalts-Terminplan statt letzter
+	// Gutschrift). Es ändert sich nur, wenn im Rechner wirklich ein anderes Netto steht.
+	const anteilIch = (p: Person) => (a.nettoCent != null && a.nettoCent !== e.person.nettoCent ? a.nettoCent : p.nettoCent);
+	const netto = (p: Person, i: number) => ({ ...p, nettoCent: i === ich ? anteilIch(p) : (a.nettoAndereCent ?? p.nettoCent) });
 	const [pa, pb] = e.gemeinschaft.personen;
 	const personen: [Person, Person] = [netto(pa, 0), netto(pb, 1)];
 	const neu = (gemeinsam: boolean): FixkostenPosten[] =>

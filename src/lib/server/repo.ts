@@ -350,9 +350,11 @@ export function ladeActualStand<T>(person: PersonId): { zeit: string; daten: T }
 
 export interface ZuordnungEintrag {
 	terminplan: string;
-	rolle: 'fixkosten' | 'dauerauftrag' | 'ignorieren';
+	rolle: 'fixkosten' | 'dauerauftrag' | 'gehalt' | 'ignorieren';
 	dauerauftrag: string | null;
 }
+
+const ZUORDNUNG_ROLLEN = new Set<unknown>(['fixkosten', 'dauerauftrag', 'gehalt', 'ignorieren']);
 
 export function ladeZuordnung(person: PersonId): ZuordnungEintrag[] {
 	return (
@@ -364,14 +366,44 @@ export function ladeZuordnung(person: PersonId): ZuordnungEintrag[] {
 	}));
 }
 
-export function speichereZuordnung(person: PersonId, liste: ZuordnungEintrag[], wer: PersonId) {
-	inTransaktion(() => {
+/**
+ * Höchstens ein Terminplan hat die Rolle Gehalt. Haben mehrere sie, behält sie der, der sie vorher
+ * nicht hatte (der neu gewählte); die anderen werden nicht berücksichtigt.
+ */
+export function nurEinGehalt(liste: ZuordnungEintrag[], vorher: ZuordnungEintrag[]) {
+	const gehalt = liste.filter((z) => z.rolle === 'gehalt');
+	if (gehalt.length <= 1) return { liste, behalten: null, abgegeben: [] as string[] };
+	const warGehalt = new Set(vorher.filter((z) => z.rolle === 'gehalt').map((z) => z.terminplan));
+	const behalten = gehalt.find((z) => !warGehalt.has(z.terminplan)) ?? gehalt[0];
+	return {
+		liste: liste.map((z): ZuordnungEintrag => (z.rolle === 'gehalt' && z !== behalten ? { ...z, rolle: 'ignorieren' } : z)),
+		behalten: behalten.terminplan,
+		abgegeben: gehalt.filter((z) => z !== behalten).map((z) => z.terminplan)
+	};
+}
+
+/**
+ * Speichert die Zuordnung. Liefert den Text des Verlaufseintrags, falls ein Terminplan die Rolle
+ * Gehalt abgeben musste, sonst null. `name` macht aus der ID den Namen für diesen Text.
+ */
+export function speichereZuordnung(
+	person: PersonId,
+	liste: ZuordnungEintrag[],
+	wer: PersonId,
+	name: (terminplan: string) => string = (id) => id
+): string | null {
+	return inTransaktion(() => {
+		const ein = nurEinGehalt(liste, ladeZuordnung(person));
 		db().prepare('DELETE FROM actual_zuordnung WHERE person = ?').run(person);
 		const einf = db().prepare(
 			'INSERT INTO actual_zuordnung (person, terminplan, rolle, dauerauftrag) VALUES (?, ?, ?, ?)'
 		);
-		for (const z of liste) einf.run(person, z.terminplan, z.rolle, z.dauerauftrag);
+		for (const z of ein.liste) einf.run(person, z.terminplan, z.rolle, z.dauerauftrag);
 		protokolliere(wer, `person-${person}`, 'Terminpläne aus Actual zugeordnet', null);
+		if (!ein.behalten) return null;
+		const text = `Gehalt ist jetzt „${name(ein.behalten)}“, ${ein.abgegeben.map((id) => `„${name(id)}“`).join(', ')} nicht mehr`;
+		protokolliere(wer, `person-${person}`, text, null);
+		return text;
 	});
 }
 
@@ -719,6 +751,8 @@ export interface Sicherung {
 	gemeinschaft: GemeinschaftEintrag;
 	auftraege?: { a: AuftragKonfig[]; b: AuftragKonfig[] };
 	ausblendungen?: { a: Ausblendung[]; b: Ausblendung[] };
+	/** Rollen der Terminpläne aus Actual (seit Ä1 mit Gehalt). Ältere Sicherungen haben sie nicht. */
+	zuordnung?: { a: ZuordnungEintrag[]; b: ZuordnungEintrag[] };
 }
 
 export function exportiere(): Sicherung {
@@ -730,7 +764,8 @@ export function exportiere(): Sicherung {
 		rueckstellungen: [...ladeRueckstellungen('a'), ...ladeRueckstellungen('b')],
 		gemeinschaft: ladeGemeinschaft(),
 		auftraege: { a: ladeAuftraege('a'), b: ladeAuftraege('b') },
-		ausblendungen: { a: ladeAusblendungen('a'), b: ladeAusblendungen('b') }
+		ausblendungen: { a: ladeAusblendungen('a'), b: ladeAusblendungen('b') },
+		zuordnung: { a: ladeZuordnung('a'), b: ladeZuordnung('b') }
 	};
 }
 
@@ -806,6 +841,19 @@ export function importiere(s: Sicherung, wer: PersonId) {
 			for (const h of liste) {
 				if (typeof h?.terminplan === 'string' && h.terminplan && AUSBLENDBARE_ARTEN.has(h.art)) schreibeAusblendung(id, h, true);
 			}
+		}
+		// Ältere Sicherungen kennen die Zuordnung nicht: dann bleibt die vorhandene stehen.
+		for (const id of ['a', 'b'] as const) {
+			const liste = s.zuordnung?.[id];
+			if (!Array.isArray(liste)) continue;
+			const gueltig = liste.filter(
+				(z): z is ZuordnungEintrag =>
+					typeof z?.terminplan === 'string' && !!z.terminplan && ZUORDNUNG_ROLLEN.has(z.rolle) &&
+					(z.dauerauftrag == null || typeof z.dauerauftrag === 'string')
+			);
+			db().prepare('DELETE FROM actual_zuordnung WHERE person = ?').run(id);
+			const einf = db().prepare('INSERT OR REPLACE INTO actual_zuordnung (person, terminplan, rolle, dauerauftrag) VALUES (?, ?, ?, ?)');
+			for (const z of nurEinGehalt(gueltig, []).liste) einf.run(id, z.terminplan, z.rolle, z.dauerauftrag ?? null);
 		}
 		db().exec('DELETE FROM aenderungen');
 		db()

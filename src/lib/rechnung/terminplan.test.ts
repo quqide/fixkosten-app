@@ -238,6 +238,26 @@ describe('Vorschlag für neue Terminpläne', () => {
 		expect(schlageRolleVor(plan({ id: 'x', kontoId: 'kk' }), 'giro', auftraege)).toEqual({ typ: 'ignorieren' });
 		expect(schlageRolleVor(plan({ id: 'x', betragCent: -345000 }), 'giro', auftraege)).toEqual({ typ: 'ignorieren' });
 	});
+	it('Gutschrift in der Gehaltskategorie wird Gehalt, andere Gutschriften nicht', () => {
+		const lohn = plan({ id: 'x', betragCent: -338619, kategorieId: 'gehalt' });
+		expect(schlageRolleVor(lohn, 'giro', auftraege, 'gehalt')).toEqual({ typ: 'gehalt' });
+		expect(schlageRolleVor(lohn, 'giro', auftraege, null)).toEqual({ typ: 'ignorieren' });
+		expect(schlageRolleVor(plan({ id: 'y', betragCent: -5000, kategorieId: 'zinsen' }), 'giro', auftraege, 'gehalt')).toEqual({ typ: 'ignorieren' });
+		expect(schlageRolleVor({ ...lohn, beendet: true }, 'giro', auftraege, 'gehalt')).toEqual({ typ: 'ignorieren' });
+	});
+});
+
+describe('Rolle Gehalt in der Prüfung', () => {
+	it('prüft weder Kategorie noch Dauerauftrag, zeigt den Betrag ohne Minus', () => {
+		const lohn = plan({ id: 'lohn', name: 'Gehalt', betragCent: -338619, kategorieId: null, betragArt: 'ungefaehr', naechsterTermin: '2026-11-05' });
+		expect(texte(basis([lohn], [['lohn', { typ: 'gehalt' }]]))).toEqual([
+			'hinweis: „Gehalt“ hat keinen festen Betrag. Die App rechnet mit 3.386,19 €.'
+		]);
+	});
+	it('meldet einen überfälligen Gehalts-Terminplan', () => {
+		const lohn = plan({ id: 'lohn', betragCent: -338619, naechsterTermin: '2026-10-05' });
+		expect(pruefeTerminplaene(basis([lohn], [['lohn', { typ: 'gehalt' }]])).map((w) => w.art)).toEqual(['ueberfaellig']);
+	});
 });
 
 describe('Art und Terminplan jeder Meldung', () => {
