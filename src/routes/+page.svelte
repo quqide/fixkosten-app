@@ -141,7 +141,7 @@
 					{/if}
 				</div>
 				{#if data.warnungen}
-					<a class="warnhinweis" href="/einstellungen#actual">{data.warnungen === 1 ? 'Eine Warnung' : `${data.warnungen} Warnungen`} zur Einrichtung in Actual</a>
+					<a class="warnhinweis" href="/einstellungen/actual">{data.warnungen === 1 ? 'Eine Warnung' : `${data.warnungen} Warnungen`} zur Einrichtung in Actual</a>
 				{/if}
 				<button class="secondary" type="submit" disabled={actualLaeuft}>{actualLaeuft ? 'Lädt …' : 'Neu abrufen'}</button>
 			</form>
