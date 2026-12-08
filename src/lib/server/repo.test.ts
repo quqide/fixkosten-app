@@ -8,6 +8,8 @@ import {
 	exportiere,
 	importiere,
 	letzteAenderungen,
+	ladeZuordnung,
+	speichereZuordnung,
 	ladeAuftraege,
 	ladeAusblendungen,
 	ladeGemeinschaft,
@@ -281,5 +283,45 @@ describe('Datenhaltung', () => {
 		importiere(sicherung, 'a');
 		expect(ladeAusblendungen('a')).toEqual([{ terminplan: 'netflix', art: 'duplikat' }]);
 		expect(ladeAusblendungen('b')).toEqual([{ terminplan: 'strom', art: 'ungefaehr' }]);
+	});
+});
+
+describe('Umbau der Zuordnung für die Rolle Gehalt', () => {
+	it('baut eine ältere Tabelle um, behält die Zeilen und erlaubt danach Gehalt', async () => {
+		const { DatabaseSync } = await import('node:sqlite');
+		const { mkdtempSync, rmSync } = await import('node:fs');
+		const { join } = await import('node:path');
+		const { tmpdir } = await import('node:os');
+		const ordner = mkdtempSync(join(tmpdir(), 'zuordnung-'));
+		const pfad = join(ordner, 'alt.db');
+		try {
+			const alt = new DatabaseSync(pfad);
+			alt.exec(`CREATE TABLE actual_zuordnung (
+				person TEXT NOT NULL CHECK (person IN ('a', 'b')),
+				terminplan TEXT NOT NULL,
+				rolle TEXT NOT NULL CHECK (rolle IN ('fixkosten', 'dauerauftrag', 'ignorieren')),
+				dauerauftrag TEXT,
+				PRIMARY KEY (person, terminplan)
+			);
+			INSERT INTO actual_zuordnung VALUES ('a', 'netflix', 'fixkosten', NULL), ('a', 'spass', 'dauerauftrag', 'Spaßkonto');`);
+			alt.close();
+			const neu = oeffneDatenbank(pfad);
+			setzeDatenbank(neu);
+			expect(ladeZuordnung('a')).toEqual([
+				{ terminplan: 'netflix', rolle: 'fixkosten', dauerauftrag: null },
+				{ terminplan: 'spass', rolle: 'dauerauftrag', dauerauftrag: 'Spaßkonto' }
+			]);
+			speichereZuordnung('a', [...ladeZuordnung('a'), { terminplan: 'lohn', rolle: 'gehalt', dauerauftrag: null }], 'a');
+			expect(ladeZuordnung('a').map((z) => z.rolle)).toContain('gehalt');
+			neu.close();
+			// Ein zweites Öffnen baut nichts mehr um.
+			const nochmal = oeffneDatenbank(pfad);
+			setzeDatenbank(nochmal);
+			expect(ladeZuordnung('a')).toHaveLength(3);
+			nochmal.close();
+		} finally {
+			setzeDatenbank(oeffneDatenbank(':memory:'));
+			rmSync(ordner, { recursive: true, force: true });
+		}
 	});
 });

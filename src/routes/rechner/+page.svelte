@@ -36,7 +36,9 @@
 		<div class="card inline-felder">
 			<div class="field">
 				<label for="r-netto">Dein Netto ({data.namen.ich})</label>
-				<input id="r-netto" name="netto" value={data.felder.netto} inputmode="decimal" aria-invalid={!!data.fehler.netto} />
+				<input id="r-netto" name="netto" value={data.felder.netto} inputmode="decimal" aria-invalid={!!data.fehler.netto}
+					aria-describedby={data.nettoHinweis ? 'r-netto-h' : undefined} />
+				{#if data.nettoHinweis}<span class="help" id="r-netto-h">Heute {data.nettoHinweis}</span>{/if}
 			</div>
 			<div class="field">
 				<label for="r-netto2">Netto {data.namen.andere}</label>

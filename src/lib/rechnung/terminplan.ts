@@ -36,6 +36,7 @@ export interface Terminplan {
 export type Rolle =
 	| { typ: 'fixkosten' }
 	| { typ: 'dauerauftrag'; name: string }
+	| { typ: 'gehalt' }
 	| { typ: 'ignorieren' };
 
 /** Fester Schlüssel je Prüfung, unabhängig vom Text. */
@@ -213,7 +214,7 @@ export function pruefeTerminplaene(e: PruefungEingaben): Warnung[] {
 				art: 'ungefaehr',
 				stufe: 'hinweis',
 				terminplanId: t.id,
-				text: `${name} hat keinen festen Betrag. Die App rechnet mit ${eur(t.betragCent)}.`,
+				text: `${name} hat keinen festen Betrag. Die App rechnet mit ${eur(Math.abs(t.betragCent))}.`,
 				tun: 'Im Terminplan „ist“ statt „ungefähr“ oder „zwischen“ wählen.'
 			});
 		}
@@ -235,6 +236,8 @@ export function pruefeTerminplaene(e: PruefungEingaben): Warnung[] {
 				tun: 'Buchung in Actual dem Terminplan zuordnen oder den Termin überspringen.'
 			});
 		}
+		// Das Gehalt ist eine Gutschrift: Kategorie, Preis und Dauerauftrag prüft die App dort nicht.
+		if (rolle.typ === 'gehalt') continue;
 		if (rolle.typ === 'fixkosten') {
 			if (!t.kategorieId) {
 				w.push({
@@ -392,8 +395,16 @@ export function pruefeTerminplaene(e: PruefungEingaben): Warnung[] {
 }
 
 /** Vorschlag für einen noch nicht zugeordneten Terminplan. */
-export function schlageRolleVor(t: Terminplan, kontoId: string | null, dauerauftraege: Dauerauftrag[]): Rolle {
-	if (t.beendet || t.kontoId !== kontoId || t.betragCent <= 0) return { typ: 'ignorieren' };
+export function schlageRolleVor(
+	t: Terminplan,
+	kontoId: string | null,
+	dauerauftraege: Dauerauftrag[],
+	gehaltKategorie: string | null = null
+): Rolle {
+	if (t.beendet || t.kontoId !== kontoId) return { typ: 'ignorieren' };
+	// Eine Gutschrift (in Actual positiv, hier negativ) in der Gehaltskategorie ist das Gehalt.
+	if (t.betragCent < 0 && gehaltKategorie && t.kategorieId === gehaltKategorie) return { typ: 'gehalt' };
+	if (t.betragCent <= 0) return { typ: 'ignorieren' };
 	// Umbuchungen und die Überweisung aufs Gemeinschaftskonto am Betrag erkennen.
 	const passend = dauerauftraege.find((d) => Math.abs(d.betragCent - t.betragCent) <= ABWEICHUNG_CENT);
 	if (passend && (t.umbuchung || passend.name === 'Gemeinschaftskonto')) {

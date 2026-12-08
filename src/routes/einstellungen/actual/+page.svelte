@@ -177,6 +177,9 @@ ACTUAL_{p.id.toUpperCase()}_SYNC_ID=Sync-ID aus Actual (Einstellungen → Erweit
 								{#each z.dauerauftraege as d (d)}
 									<option value="dauerauftrag:{d}" selected={wahl === `dauerauftrag:${d}`}>Dauerauftrag {d}</option>
 								{/each}
+								{#if t.betragCent < 0 || wahl === 'gehalt'}
+									<option value="gehalt" selected={wahl === 'gehalt'}>Gehalt</option>
+								{/if}
 								<option value="ignorieren" selected={wahl === 'ignorieren'}>Nicht berücksichtigen</option>
 							</select>
 						</div></li>
@@ -184,7 +187,7 @@ ACTUAL_{p.id.toUpperCase()}_SYNC_ID=Sync-ID aus Actual (Einstellungen → Erweit
 				</ul>
 				<div class="field"><button class="primary" type="submit">Zuordnung speichern</button></div>
 			</div>
-			<p class="note">Fixkosten übernimmt die App mit Name, Betrag und Rhythmus aus Actual. Von Hand angelegte Posten mit gleichem Namen werden vorgeschlagen, damit nichts doppelt entsteht.</p>
+			<p class="note">Fixkosten übernimmt die App mit Name, Betrag und Rhythmus aus Actual. Von Hand angelegte Posten mit gleichem Namen werden vorgeschlagen, damit nichts doppelt entsteht. Den Terminplan „Gehalt“ (höchstens einer) nimmt die App als Netto, wenn in den letzten 35 Tagen keine Gutschrift kam, und immer für den Anteil am Gemeinschaftskonto.</p>
 		</form>
 		</details>
 	{/if}

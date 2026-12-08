@@ -10,7 +10,7 @@ import type { PageServerLoad } from './$types';
 export const load: PageServerLoad = ({ locals, url }) => {
 	const id = angemeldet(locals);
 	const stichtag = heute();
-	const eingaben = ladePersonEingaben(id);
+	const eingaben = ladePersonEingaben(id, stichtag);
 	const { aenderung, zeilen, fehler } = leseAenderung(url.searchParams);
 	const vorher = berechnePersonAnsicht(eingaben, stichtag);
 	const nachher = berechnePersonAnsicht(mitAenderung(eingaben, aenderung), stichtag);
@@ -23,9 +23,11 @@ export const load: PageServerLoad = ({ locals, url }) => {
 
 	return {
 		namen: { ich: ich.name, andere: andere.name },
+		nettoHinweis: eingaben.nettoHinweis,
 		// Was im Formular steht: der Parameter, sonst der heutige Wert.
 		felder: {
-			netto: param('netto', ich.nettoCent),
+			// Dein Netto ist das, mit dem die App rechnet (aus Actual oder von Hand).
+			netto: param('netto', eingaben.person.nettoCent),
 			netto2: param('netto2', andere.nettoCent),
 			positionen: eingaben.gemeinschaft.konto.positionen
 				.filter((p) => p.art === 'fest' && p.id != null)

@@ -22,7 +22,7 @@
 	);
 
 	const zeilen = $derived([
-		{ href: '/einstellungen/profil', titel: 'Über dich', text: `${p.name} · ${eurGanz(p.nettoCent)} netto · Daueraufträge am ${p.ueberweisungstag}.` },
+		{ href: '/einstellungen/profil', titel: 'Über dich', text: `${p.name} · ${eurGanz(data.netto.cent)} netto${data.netto.hinweis ? `, ${data.netto.hinweis}` : ''} · Daueraufträge am ${p.ueberweisungstag}.` },
 		{ href: '/einstellungen/darstellung', titel: 'Darstellung', text: `${THEMES[p.theme]?.name ?? p.theme} · ${HELL_TEXT[p.hell] ?? ''}` },
 		{ href: '/einstellungen/actual', titel: 'Actual', text: actualText },
 		{ href: '/einstellungen/daten', titel: 'Deine Daten', text: 'Sicherung herunterladen oder einspielen' },

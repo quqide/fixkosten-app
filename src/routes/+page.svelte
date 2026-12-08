@@ -183,7 +183,7 @@
 	</div>
 
 	<div class="section">
-		<div class="section-head"><h2>Jeden Monat am {p.ueberweisungstag}.</h2><span class="aside">von {eurGanz(p.nettoCent)} Netto</span></div>
+		<div class="section-head"><h2>Jeden Monat am {p.ueberweisungstag}.</h2><span class="aside">von {eurGanz(p.nettoCent)} Netto{#if data.nettoHinweis}, {data.nettoHinweis}{/if}</span></div>
 		<div class="tiles">
 			{#if p.modus === 1}
 				<div class="card tile"><div class="k"><span class="dot" style="background:var(--violet)"></span>Aufs Spaßkonto</div><div class="v">{eurGanz(data.aufstellung.spassCent)}</div><div class="s">gehört ganz dir</div></div>

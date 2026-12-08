@@ -106,6 +106,18 @@ describe('Rechner: Änderungen anwenden', () => {
 		expect(zeileVon(gruppen, 'Anteil Stephan').mitCent).toBe(75000);
 	});
 
+	it('Netto aus Actual ≠ Netto für den Anteil: unverändertes Netto lässt den Anteil stehen, ein neues ändert beides', () => {
+		// Gutschrift 4.200 € (Weihnachtsgeld), Anteil nach Gehalts-Terminplan 3.450 €.
+		const e = eingaben();
+		e.person.nettoCent = 420000;
+		const unveraendert = mitAenderung(e, { ...keine(), nettoCent: 420000 });
+		expect(unveraendert.gemeinschaft.personen[0].nettoCent).toBe(345000);
+		expect(unveraendert.person.nettoCent).toBe(420000);
+		const neu = mitAenderung(e, { ...keine(), nettoCent: 365000 });
+		expect(neu.gemeinschaft.personen[0].nettoCent).toBe(365000);
+		expect(neu.person.nettoCent).toBe(365000);
+	});
+
 	it('lässt die ursprünglichen Eingaben unverändert', () => {
 		const e = eingaben();
 		const kopie = structuredClone(e);

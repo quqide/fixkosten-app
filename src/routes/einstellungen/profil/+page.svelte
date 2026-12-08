@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { betragFeld } from '#lib/format.ts';
+	import { betragFeld, eur } from '#lib/format.ts';
 	import { mitRueckmeldung } from '#lib/toast.svelte.ts';
 	import type { PageProps } from './$types';
 
@@ -21,7 +21,7 @@
 	<div class="card">
 		{#each [
 			{ id: 'name', label: 'Dein Name', wert: p.name, modus: 'text', hilfe: '' },
-			{ id: 'netto', label: 'Nettogehalt pro Monat', wert: betragFeld(p.nettoCent), modus: 'decimal', hilfe: 'In Euro, zum Beispiel 3450' },
+			{ id: 'netto', label: 'Nettogehalt pro Monat', wert: betragFeld(p.nettoCent), modus: 'decimal', hilfe: data.netto ? 'Wird genutzt, wenn Actual kein Gehalt liefert.' : 'In Euro, zum Beispiel 3450' },
 			{ id: 'tag', label: 'Tag der Daueraufträge', wert: String(p.ueberweisungstag), modus: 'numeric', hilfe: 'An diesem Tag gehen alle Überweisungen vom Gehaltskonto raus.' },
 			{ id: 'puffer', label: 'Puffer, bevor die App „übrig“ meldet', wert: betragFeld(p.pufferCent), modus: 'decimal', hilfe: 'Bis zu diesem Betrag über dem Soll gilt alles als im Plan.' }
 		] as feld (feld.id)}
@@ -33,6 +33,9 @@
 				{#if f}<span class="error" id="e-{feld.id}-h">{f}</span>{:else if feld.hilfe}<span class="help" id="e-{feld.id}-h">{feld.hilfe}</span>{/if}
 			</div>
 		{/each}
+		{#if data.netto}
+			<p class="note" id="netto-quelle">Die App rechnet mit {eur(data.netto.cent)} netto, {data.netto.hinweis}{data.netto.hinweis.endsWith('.') ? '' : '.'}</p>
+		{/if}
 		<div class="field"><button class="primary" type="submit">Speichern</button></div>
 	</div>
 </form>

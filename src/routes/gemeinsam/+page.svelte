@@ -75,6 +75,7 @@
 			<div class="k"><span class="avatar klein {p.id}">{p.name.charAt(0)}</span>{p.name} überweist</div>
 			<div class="v">{eurGanz(r.anteile[i].betragCent)}</div>
 			<div class="s">{Math.round(r.anteile[i].gehaltsanteil * 100)} % vom gemeinsamen Netto</div>
+			{#if data.anteilHinweise[i]}<div class="s">{data.anteilHinweise[i]}</div>{/if}
 		</div>
 	{/each}
 </div>

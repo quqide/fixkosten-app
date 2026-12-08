@@ -1,10 +1,20 @@
 import { fail } from '@sveltejs/kit';
 import { leseBetrag, leseGanzzahl } from '#lib/eingabe.ts';
+import { heute } from '#lib/rechnung/datum.ts';
 import { angemeldet } from '#lib/server/aktionen.ts';
+import { personMitNetto } from '#lib/server/ansicht.ts';
 import { aenderePerson, ladePerson } from '#lib/server/repo.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = ({ locals }) => ({ person: ladePerson(angemeldet(locals)) });
+export const load: PageServerLoad = ({ locals }) => {
+	const id = angemeldet(locals);
+	const { person, nettoHinweis } = personMitNetto(id, heute());
+	return {
+		// Im Feld steht die Eingabe, nicht das Netto aus Actual.
+		person: ladePerson(id),
+		netto: nettoHinweis ? { cent: person.nettoCent, hinweis: nettoHinweis } : null
+	};
+};
 
 export const actions: Actions = {
 	profil: async ({ request, locals }) => {

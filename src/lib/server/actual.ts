@@ -95,6 +95,11 @@ export interface ActualDaten {
 	kategorien: ActualKategorie[];
 	/** Letzte Gutschrift je Kategorie im gewählten Konto, für die Prüfung der Gehaltskategorie. */
 	letzteEinnahmen: Record<string, string>;
+	/**
+	 * Jüngste Gutschrift je Kategorie im gewählten Konto mit Betrag, für das Netto aus Actual.
+	 * Fehlt in Schnappschüssen vor Ä1; dort gilt: keine Gutschrift.
+	 */
+	letzteGutschriften?: Record<string, { datum: string; betragCent: number }>;
 	/** Saldo je Kategorie im laufenden Monat, für den Stand der Rückstellungen. */
 	kategorieSalden: Record<string, number>;
 }
@@ -238,10 +243,17 @@ export function ladeAbgleich(
 				terminplan: t.schedule ?? null
 			}));
 		const letzteEinnahmen: Record<string, string> = {};
+		const letzteGutschriften: Record<string, { datum: string; betragCent: number }> = {};
 		for (const t of imKonto) {
-			if (t.amount > 0 && t.category && (letzteEinnahmen[t.category] ?? '') < t.date) letzteEinnahmen[t.category] = t.date;
+			if (!(t.amount > 0 && t.category)) continue;
+			if ((letzteEinnahmen[t.category] ?? '') < t.date) letzteEinnahmen[t.category] = t.date;
+			// Mehrere Gutschriften am selben Tag: die größere, damit das Ergebnis nicht von der Reihenfolge abhängt.
+			const bisher = letzteGutschriften[t.category];
+			if (!bisher || bisher.datum < t.date || (bisher.datum === t.date && bisher.betragCent < t.amount)) {
+				letzteGutschriften[t.category] = { datum: t.date, betragCent: t.amount };
+			}
 		}
 
-		return { saldoCent, buchungen, terminplaene, kategorien, letzteEinnahmen, kategorieSalden };
+		return { saldoCent, buchungen, terminplaene, kategorien, letzteEinnahmen, letzteGutschriften, kategorieSalden };
 	});
 }
