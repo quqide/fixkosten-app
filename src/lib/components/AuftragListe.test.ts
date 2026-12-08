@@ -155,3 +155,48 @@ describe('Daueraufträge als Liste', () => {
 		expect(dialog().open).toBe(false);
 	});
 });
+
+describe('Teil „Betrag aus Actual“ (Ä2)', () => {
+	const mitPlan: AuftragKonfig[] = [
+		{ name: 'Notgroschen', zielkonto: 'Tagesgeld', bausteine: [{ typ: 'terminplan' }, { typ: 'fest', betragCent: 90200 }], rundung: null },
+		{ name: 'ETF-Sparplan', zielkonto: 'Depot', bausteine: [{ typ: 'terminplan' }, { typ: 'prozent', prozent: 20 }], rundung: null },
+		{ name: 'Mazda', zielkonto: 'Depot', bausteine: [{ typ: 'terminplan' }], rundung: null }
+	];
+	const neu = (actual: boolean, liste = auftraege) => {
+		if (app) unmount(app);
+		document.body.innerHTML = '';
+		app = mount(AuftragListe, {
+			target: document.body,
+			props: {
+				auftraege: liste,
+				actual,
+				basis: { ...basis, terminplaene: { notgroschen: { name: 'Aufbau Notgroschen', betragCent: 90000 }, mazda: { name: 'KFZ Schlussrate', betragCent: 20000 } } }
+			}
+		});
+		flushSync();
+	};
+	const optionen = () => [...document.querySelectorAll<HTMLOptionElement>('[aria-label="Teil 1"] option')].map((o) => o.value);
+
+	it('zeigt Betrag aus Actual, Terminplan, Soll laut App und „pausiert“', () => {
+		neu(true, mitPlan);
+		const zeilen = [...document.querySelectorAll('.rows .row')];
+		const text = (i: number, s: string) => zeilen[i].querySelector(s)!.textContent!.replace(/ /g, ' ');
+		expect(text(0, '.detail')).toBe('aus Actual, Terminplan „Aufbau Notgroschen“ · Soll laut App 902,00 €');
+		expect(text(0, '.value')).toBe('900,00 €');
+		expect(text(1, '.detail')).toBe('pausiert, kein Terminplan in Actual zugeordnet · Soll laut App 690,00 €');
+		expect(text(1, '.value')).toBe('0,00 €');
+		expect(text(2, '.detail')).toBe('aus Actual, Terminplan „KFZ Schlussrate“');
+	});
+
+	it('ist nur mit Actual wählbar', () => {
+		neu(false);
+		knopf(/ETF-Sparplan/).click();
+		flushSync();
+		expect(optionen()).not.toContain('terminplan');
+		knopf('Abbrechen').click();
+		neu(true);
+		knopf(/ETF-Sparplan/).click();
+		flushSync();
+		expect(optionen()).toContain('terminplan');
+	});
+});

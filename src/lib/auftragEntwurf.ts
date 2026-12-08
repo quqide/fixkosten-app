@@ -12,7 +12,8 @@ export const TEILE = [
 	{ typ: 'gemeinschaft', name: 'Anteil Gemeinschaftskonto' },
 	{ typ: 'ruecklagen', name: 'Rücklagen mit Ziel' },
 	{ typ: 'fixkosten', name: 'Rate für Fixkosten' },
-	{ typ: 'rest', name: 'Was übrig bleibt' }
+	{ typ: 'rest', name: 'Was übrig bleibt' },
+	{ typ: 'terminplan', name: 'Betrag aus Actual' }
 ] as const;
 
 export type TeilTyp = (typeof TEILE)[number]['typ'];

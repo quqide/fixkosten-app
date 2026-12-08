@@ -1,12 +1,12 @@
 import { fail } from '@sveltejs/kit';
 import { leseBetrag, leseProzent } from '#lib/eingabe.ts';
-import { auftraegeFuerModus, type AufstellungEingaben } from '#lib/rechnung/aufstellung.ts';
+import { auftraegeFuerModus, hatTerminplanTeil, planSchluessel, type AufstellungEingaben } from '#lib/rechnung/aufstellung.ts';
 import { heute } from '#lib/rechnung/datum.ts';
 import { zielVon } from '#lib/rechnung/rueckstellung.ts';
 import { angemeldet } from '#lib/server/aktionen.ts';
 import { actualEingerichtet } from '#lib/server/actual.ts';
 import type { Schnappschuss } from '#lib/server/actualAbgleich.ts';
-import { personAnsicht, rueckstellungenMitStand } from '#lib/server/ansicht.ts';
+import { auftragsPlaene, personAnsicht, rueckstellungenMitStand } from '#lib/server/ansicht.ts';
 import type { PersonId } from '#lib/server/db.ts';
 import { leseAuftraege } from '#lib/server/formular.ts';
 import {
@@ -29,7 +29,8 @@ function planBasis(id: PersonId): Omit<AufstellungEingaben, 'auftraege'> {
 		nettoCent: a.person.nettoCent,
 		rueckstellungen: a.rueckstellungen.map((r) => ({ name: r.eintrag.name, betragCent: r.rateCent, zielkonto: zielVon(r.eintrag) })),
 		gemeinschaftCent: a.gemeinschaft.anteil[id].betragCent,
-		fixkostenMonatlichCent: a.fixkosten.summeMonatlichCent
+		fixkostenMonatlichCent: a.fixkosten.summeMonatlichCent,
+		terminplaene: auftragsPlaene(id)
 	};
 }
 
@@ -41,6 +42,8 @@ export const load: PageServerLoad = ({ locals }) => {
 		ueberweisungstag: person.ueberweisungstag,
 		auftraege: ladeAuftraege(id),
 		planBasis: planBasis(id),
+		// Der Teil „aus Terminplan“ ist nur mit eingerichtetem Actual wählbar.
+		actual: actualEingerichtet(id),
 		rueckstellungen: rueckstellungenMitStand(id, heute()),
 		// Ausgabe-Kategorien aus dem letzten Abruf, für den Stand der Rücklagen.
 		ausgabeKategorien: actualEingerichtet(id) ? (ladeActualStand<Schnappschuss>(id)?.daten.kategorien.filter((k) => !k.einnahme) ?? []) : []
@@ -68,6 +71,15 @@ export const actions: Actions = {
 		}
 		const ergebnis = leseAuftraege(roh, wknsVon(wer));
 		if ('fehler' in ergebnis) return fail(400, { bereich: 'auftraege', fehler: ergebnis.fehler });
+		if (!actualEingerichtet(wer)) {
+			// Ohne Actual lässt sich der Teil nicht neu wählen; schon gespeicherte Aufträge damit bleiben bearbeitbar.
+			const schon = new Set(ladeAuftraege(wer).filter(hatTerminplanTeil).map((a) => planSchluessel(a.name)));
+			const i = ergebnis.auftraege.findIndex((a) => hatTerminplanTeil(a) && !schon.has(planSchluessel(a.name)));
+			if (i >= 0) {
+				const text = `„${ergebnis.auftraege[i].name}“: „Betrag aus Actual“ geht nur, wenn Actual eingerichtet ist.`;
+				return fail(400, { bereich: 'auftraege', fehler: { [`a_${i}`]: text, [`feld_${i}`]: 'teile', allgemein: text } });
+			}
+		}
 		const undoId = speichereAuftraege(wer, ergebnis.auftraege, wer);
 		return { meldung: 'Daueraufträge gespeichert.', undoId };
 	},

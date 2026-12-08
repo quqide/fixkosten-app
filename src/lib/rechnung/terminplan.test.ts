@@ -422,3 +422,22 @@ describe('Schlüssel einer Ausblendung', () => {
 		expect(leseHinweisSchluessel('abc|')).toBeNull();
 	});
 });
+
+describe('auftrag-betrag mit dem Teil „aus Terminplan“ (Ä2)', () => {
+	const notgroschen = plan({ id: 'not', name: 'Aufbau Notgroschen', betragCent: 90000, kategorieId: null, umbuchung: true });
+	const mit = (sollCent: number | null) => ({
+		...basis([notgroschen], [['not', { typ: 'dauerauftrag', name: 'Notgroschen' }]]),
+		dauerauftraege: [{ name: 'Notgroschen', zielkonto: 'Tagesgeld', betragCent: 90000, terminplan: { name: 'Aufbau Notgroschen', betragCent: 90000 }, sollCent }]
+	});
+	const arten = (e: PruefungEingaben) => pruefeTerminplaene(e).filter((w) => w.terminplanId === 'not').map((w) => w.art);
+	it('Soll 902,00 € gegen Terminplan 900,00 € → Hinweis', () => {
+		expect(arten(mit(90200))).toEqual(['auftrag-betrag']);
+		expect(texte(mit(90200))).toContain('warnung: Notgroschen: In Actual stehen 900,00 €, berechnet sind 902,00 €.');
+	});
+	it('Soll 900,80 € → kein Hinweis', () => {
+		expect(arten(mit(90080))).toEqual([]);
+	});
+	it('nur aus dem Terminplan, ohne Soll → kein Hinweis', () => {
+		expect(arten(mit(null))).toEqual([]);
+	});
+});

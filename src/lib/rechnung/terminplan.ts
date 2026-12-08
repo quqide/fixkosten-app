@@ -276,14 +276,18 @@ export function pruefeTerminplaene(e: PruefungEingaben): Warnung[] {
 					text: `${name} ist dem Dauerauftrag „${rolle.name}“ zugeordnet, den es nicht mehr gibt.`,
 					tun: 'Neu zuordnen.'
 				});
-			} else if (Math.abs(auftrag.betragCent - t.betragCent) > ABWEICHUNG_CENT) {
-				w.push({
-					art: 'auftrag-betrag',
-					stufe: 'warnung',
-					terminplanId: t.id,
-					text: `${rolle.name}: In Actual stehen ${eur(t.betragCent)}, berechnet sind ${eur(auftrag.betragCent)}.`,
-					tun: `Betrag im Terminplan ${name} auf ${eur(auftrag.betragCent)} ändern.`
-				});
+			} else {
+				// Mit dem Teil „aus Terminplan“ zählt das Soll laut App; ohne Soll gibt es nichts zu vergleichen.
+				const soll = auftrag.sollCent !== undefined ? auftrag.sollCent : auftrag.betragCent;
+				if (soll != null && Math.abs(soll - t.betragCent) > ABWEICHUNG_CENT) {
+					w.push({
+						art: 'auftrag-betrag',
+						stufe: 'warnung',
+						terminplanId: t.id,
+						text: `${rolle.name}: In Actual stehen ${eur(t.betragCent)}, berechnet sind ${eur(soll)}.`,
+						tun: `Betrag im Terminplan ${name} auf ${eur(soll)} ändern.`
+					});
+				}
 			}
 		}
 	}

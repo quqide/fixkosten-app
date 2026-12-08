@@ -7,7 +7,6 @@
 	import { betragFeld, datumKurz, datumLang, datumZahl, eur, eurGanz, inTagen, monatJahr, zeitpunkt } from '#lib/format.ts';
 	import type { SubmitFunction } from '$app/forms';
 	import { mitRueckmeldung, zeigeToast } from '#lib/toast.svelte.ts';
-	import { beschreibeAuftrag } from '#lib/rechnung/aufstellung.ts';
 	import { KUENDIGUNG_FENSTER_TAGE } from '#lib/rechnung/vertrag.ts';
 	import type { PageProps } from './$types';
 
@@ -68,13 +67,9 @@
 	});
 
 	const spitze = $derived(data.verlauf.length ? data.verlauf.reduce((a, b) => (b.sollCent > a.sollCent ? b : a)) : null);
-	const summeDauerauftraege = $derived(data.aufstellung.dauerauftraege.reduce((s, d) => s + d.betragCent, 0));
+	const st = $derived(data.aufstellung.stufen);
 	const artKlasse = (art: string | null) => `a${art?.slice(0, 2) ?? '50'}`;
 	const noch = (tage: number) => (tage === 0 ? 'nur noch heute' : tage === 1 ? 'noch 1 Tag' : `noch ${tage} Tage`);
-	const detailZu = (i: number) => {
-		const a = data.auftraege[i];
-		return a ? `${a.zielkonto ? `aufs ${a.zielkonto}: ` : ''}${beschreibeAuftrag(a)}` : '';
-	};
 </script>
 
 <svelte:head><title>Übersicht · Fixkosten</title></svelte:head>
@@ -186,7 +181,11 @@
 		<div class="section-head"><h2>Jeden Monat am {p.ueberweisungstag}.</h2><span class="aside">von {eurGanz(p.nettoCent)} Netto{#if data.nettoHinweis}, {data.nettoHinweis}{/if}</span></div>
 		<div class="tiles">
 			{#if p.modus === 1}
-				<div class="card tile"><div class="k"><span class="dot" style="background:var(--violet)"></span>Aufs Spaßkonto</div><div class="v">{eurGanz(data.aufstellung.spassCent)}</div><div class="s">gehört ganz dir</div></div>
+				{#if st.spass}
+					<div class="card tile"><div class="k"><span class="dot" style="background:var(--violet)"></span>Aufs Spaßkonto</div><div class="v">{eurGanz(data.aufstellung.spassCent)}</div><div class="s">gehört ganz dir</div></div>
+				{:else}
+					<div class="card tile"><div class="k"><span class="dot" style="background:var(--violet)"></span>Bleibt frei</div><div class="v">{eurGanz(data.aufstellung.spassCent)}</div><div class="s">auf dem Gehaltskonto</div></div>
+				{/if}
 			{:else}
 				<div class="card tile"><div class="k"><span class="dot" style="background:var(--calm)"></span>Aufs Fixkosten-Konto</div><div class="v">{eurGanz(data.aufstellung.fixkostenCent)}</div><div class="s">deckt alle Fixkosten</div></div>
 			{/if}
@@ -196,19 +195,35 @@
 			<p class="note" role="alert" style="color:var(--warm)">{data.aufstellung.warnungen.join(' ')}</p>
 		{/if}
 		<div class="card" style="margin-top:14px">
-			<ul class="rows">
-				{#each data.aufstellung.dauerauftraege as d, i (i)}
-					<li><div class="row">
-						<PostenSymbol name={d.name} klasse={d.name === 'Spaßkonto' ? 'a30' : d.name === 'Gemeinschaftskonto' || d.name === 'Fixkosten' ? 'a50' : 'a20'} />
-						<span class="main"><span class="title">{d.name}</span><span class="detail">{detailZu(i)}</span></span>
-						<span class="value">{eur(d.betragCent)}</span>
-					</div></li>
-				{/each}
+			<!-- Die Monatsaufstellung in Stufen (Ä2); Aufgabe 20 gestaltet sie neu. -->
+			<ul class="rows stufen">
 				<li><div class="row">
-					<span class="icon neutral">=</span>
-					<span class="main"><span class="title">{p.modus === 1 ? 'Bleibt für deine Fixkosten' : 'Bleibt zum Ausgeben'}</span>
-						<span class="detail">{p.modus === 1 ? `gebraucht werden ${eur(data.fixkosten.summeMonatlichCent)}` : 'auf dem Gehaltskonto'}</span></span>
-					<span class="value">{eur(p.nettoCent - summeDauerauftraege)}</span>
+					<span class="main"><span class="title">Netto</span>{#if data.nettoHinweis}<span class="detail">{data.nettoHinweis}</span>{/if}</span>
+					<span class="value">{eur(st.nettoCent)}</span>
+				</div></li>
+				<li><div class="row">
+					<span class="main"><span class="title">− Fixkosten</span><span class="detail">{p.modus === 1 ? 'bleiben auf dem Gehaltskonto' : 'aufs Fixkosten-Konto'}</span></span>
+					<span class="value">{eur(st.fixkostenCent)}</span>
+				</div></li>
+				<li><div class="row">
+					<span class="main"><span class="title">− Gemeinschaftskonto</span></span>
+					<span class="value">{eur(st.gemeinschaftCent)}</span>
+				</div></li>
+				{#if st.sparen.length}
+					<li><div class="row">
+						<span class="main"><span class="title">− Sparen</span><span class="detail">{st.sparen.map((x) => `${x.name} ${eur(x.betragCent)}`).join(' · ')}</span></span>
+						<span class="value">{eur(st.sparen.reduce((s, x) => s + x.betragCent, 0))}</span>
+					</div></li>
+				{/if}
+				{#if st.spass}
+					<li><div class="row">
+						<span class="main"><span class="title">− {st.spass.name}</span></span>
+						<span class="value">{eur(st.spass.betragCent)}</span>
+					</div></li>
+				{/if}
+				<li><div class="row summe">
+					<span class="main"><span class="title">= Bleibt frei auf dem Gehaltskonto</span><span class="detail">keine Überweisung</span></span>
+					<span class="value">{eur(st.freiCent)}</span>
 				</div></li>
 			</ul>
 		</div>
@@ -319,4 +334,5 @@
 	.zeitreise input { background: var(--surface); border: 1px solid var(--separator); border-radius: 10px; padding: 8px 10px; min-height: 40px; }
 	.zeitreise .secondary { min-height: 40px; }
 	@media (max-width: 640px) { .hero { grid-template-columns: 1fr; } }
+	.stufen .summe .title { font-weight: 700; }
 </style>

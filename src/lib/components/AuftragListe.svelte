@@ -12,7 +12,8 @@
 	let {
 		auftraege,
 		basis,
-		ziele = []
+		ziele = [],
+		actual = false
 	}: {
 		/** Gespeicherte Daueraufträge in ihrer Reihenfolge. */
 		auftraege: AuftragKonfig[];
@@ -20,10 +21,25 @@
 		basis: Omit<AufstellungEingaben, 'auftraege'>;
 		/** Vorschläge fürs Zielkonto und das Ziel der Rücklagen. */
 		ziele?: string[];
+		/** Ob Actual eingerichtet ist: nur dann ist „Betrag aus Actual“ wählbar. */
+		actual?: boolean;
 	} = $props();
 
-	const betraegeVon = (liste: AuftragKonfig[]) => berechneAufstellung({ ...basis, auftraege: liste }).dauerauftraege.map((d) => d.betragCent);
-	const betraege = $derived(betraegeVon(auftraege));
+	const berechnet = (liste: AuftragKonfig[]) => berechneAufstellung({ ...basis, auftraege: liste }).dauerauftraege;
+	const betraegeVon = (liste: AuftragKonfig[]) => berechnet(liste).map((d) => d.betragCent);
+	const auftraegeBerechnet = $derived(berechnet(auftraege));
+	const betraege = $derived(auftraegeBerechnet.map((d) => d.betragCent));
+
+	/** Zeile unter dem Namen: bei „Betrag aus Actual“ Terminplan und Soll, sonst die Formel. */
+	function detail(a: AuftragKonfig, i: number) {
+		const d = auftraegeBerechnet[i];
+		if (!d || d.terminplan === undefined) return klartext(a);
+		const soll = d.sollCent != null ? `Soll laut App ${eur(d.sollCent)}` : '';
+		if (!d.terminplan) return ['pausiert, kein Terminplan in Actual zugeordnet', soll].filter(Boolean).join(' · ');
+		return [`aus Actual, Terminplan „${d.terminplan.name}“`, soll].filter(Boolean).join(' · ');
+	}
+	/** Teile zur Auswahl: „Betrag aus Actual“ nur mit Actual oder wenn der Auftrag ihn schon hat. */
+	const teileFuer = (bausteine: { typ: string }[]) => TEILE.filter((t) => t.typ !== 'terminplan' || actual || bausteine.some((b) => b.typ === 'terminplan'));
 
 	/** Was gerade im Fenster bearbeitet wird; `index` null heißt neu. */
 	let bearbeitet = $state<{ index: number | null; position: number; entwurf: AuftragEntwurf } | null>(null);
@@ -94,7 +110,7 @@
 		{#each auftraege as a, i (i)}
 			<li>
 				<button type="button" class="row" onclick={() => oeffnen(i)}>
-					<span class="main"><span class="title">{a.name}</span><span class="detail">{klartext(a)}</span></span>
+					<span class="main"><span class="title">{a.name}</span><span class="detail">{detail(a, i)}</span></span>
 					<span class="value">{eur(betraege[i] ?? 0)}</span>
 					<span class="chev"><Icon name="pfeil" size={14} /></span>
 				</button>
@@ -136,7 +152,7 @@
 						{#each e.bausteine as b, j (j)}
 							<div class="teil">
 								<select bind:value={b.typ} aria-label="Teil {j + 1}">
-									{#each TEILE as t (t.typ)}<option value={t.typ}>{t.name}</option>{/each}
+									{#each teileFuer(e.bausteine) as t (t.typ)}<option value={t.typ}>{t.name}</option>{/each}
 								</select>
 								{#if b.typ === 'fest'}<input bind:value={b.wert} inputmode="decimal" placeholder="Betrag in €" aria-label="Betrag in Euro" />
 								{:else if b.typ === 'prozent'}<input bind:value={b.wert} inputmode="decimal" placeholder="Prozent" aria-label="Prozent vom Netto" />

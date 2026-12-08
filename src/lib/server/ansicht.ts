@@ -10,6 +10,8 @@ import { berechneFixkosten } from '#lib/rechnung/fixkosten.ts';
 import { nettoQuelleText } from '#lib/rechnung/netto.ts';
 import { eur } from '#lib/format.ts';
 import { actualEingerichtet } from './actual.ts';
+import { planSchluessel, type AuftragsPlan } from '#lib/rechnung/aufstellung.ts';
+import type { Terminplan } from '#lib/rechnung/terminplan.ts';
 import type { PersonId } from './db.ts';
 import { nettoVon } from './netto.ts';
 import {
@@ -20,6 +22,8 @@ import {
 	ladePosten,
 	ladeActualStand,
 	ladeRueckstellungen,
+	ladeZuordnung,
+	type Person,
 	type GemeinschaftEintrag,
 	type PostenEintrag,
 	type RueckstellungEintrag
@@ -105,6 +109,28 @@ export function rueckstellungenMitStand(id: PersonId, stichtag: string) {
 	return berechneRueckstellungen(ladeRueckstellungsEingaben(id), personMitNetto(id, stichtag).person, stichtag);
 }
 
+interface PlanStand {
+	terminplaene?: Pick<Terminplan, 'id' | 'name' | 'betragCent' | 'beendet'>[];
+}
+
+/**
+ * Aktive Terminpläne mit der Rolle Dauerauftrag je Auftrag (Ä2), aus dem letzten Abruf. Mehrere Pläne
+ * für denselben Auftrag werden zusammengezählt. Ohne eingerichtetes Actual oder ohne Konto: keine.
+ */
+export function auftragsPlaene(id: PersonId, p: Pick<Person, 'actualKontoId'> = ladePerson(id)): Record<string, AuftragsPlan> | undefined {
+	if (!actualEingerichtet(id) || !p.actualKontoId) return undefined;
+	const plaene = new Map((ladeActualStand<PlanStand>(id)?.daten.terminplaene ?? []).map((t) => [t.id, t]));
+	const ergebnis: Record<string, AuftragsPlan> = {};
+	for (const z of ladeZuordnung(id)) {
+		const t = plaene.get(z.terminplan);
+		if (z.rolle !== 'dauerauftrag' || !z.dauerauftrag || !t || t.beendet) continue;
+		const k = planSchluessel(z.dauerauftrag);
+		const bisher = ergebnis[k];
+		ergebnis[k] = bisher ? { name: `${bisher.name}, ${t.name}`, betragCent: bisher.betragCent + t.betragCent } : { name: t.name, betragCent: t.betragCent };
+	}
+	return ergebnis;
+}
+
 /** Die Person mit dem Netto, mit dem die App rechnet (aus Actual oder von Hand), und dessen Quelle. */
 export function personMitNetto(id: PersonId, stichtag: string) {
 	const p = ladePerson(id);
@@ -128,7 +154,8 @@ export function ladePersonEingaben(id: PersonId, stichtag: string = heute()) {
 		posten: ladePosten(id),
 		rueckstellungen: ladeRueckstellungsEingaben(id),
 		gemeinschaft: ladeGemeinschaftEingaben(stichtag),
-		auftraege: ladeAuftraege(id)
+		auftraege: ladeAuftraege(id),
+		auftragsPlaene: auftragsPlaene(id, person)
 	};
 }
 

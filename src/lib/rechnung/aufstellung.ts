@@ -25,7 +25,12 @@ export type Baustein =
 	/** Die Monatsrate fürs Fixkosten-Konto, auf volle Euro aufgerundet. */
 	| { typ: 'fixkosten' }
 	/** Was nach allen anderen Aufträgen (und in Modus 1 den Fixkosten) übrig bleibt. */
-	| { typ: 'rest' };
+	| { typ: 'rest' }
+	/**
+	 * Der Betrag des Terminplans in Actual, der diesem Auftrag zugeordnet ist (Ä2). Ersetzt alle
+	 * anderen Teile; die ergeben dann nur das „Soll laut App“.
+	 */
+	| { typ: 'terminplan' };
 
 export interface AuftragKonfig {
 	name: string;
@@ -43,12 +48,46 @@ export interface AufstellungEingaben {
 	gemeinschaftCent: number;
 	/** Summe der monatlichen Fixkosten-Beträge (ungerundet). */
 	fixkostenMonatlichCent: number;
+	/**
+	 * Aktive Terminpläne aus Actual je Auftrag (Schlüssel: Name des Auftrags, klein geschrieben).
+	 * Nur für eine Person mit Actual; fehlt sonst.
+	 */
+	terminplaene?: Record<string, AuftragsPlan>;
+}
+
+/** Was ein Auftrag mit dem Teil „aus Terminplan“ aus Actual bekommt. */
+export interface AuftragsPlan {
+	/** Name des Terminplans in Actual. */
+	name: string;
+	betragCent: number;
 }
 
 export interface Dauerauftrag {
 	name: string;
 	zielkonto: string;
 	betragCent: number;
+	/** Nur bei Aufträgen mit dem Teil „aus Terminplan“: der zugeordnete Plan, oder null (pausiert). */
+	terminplan?: AuftragsPlan | null;
+	/**
+	 * Nur bei Aufträgen mit dem Teil „aus Terminplan“: was die übrigen Teile ergeben („Soll laut App“),
+	 * oder null, wenn der Auftrag nur aus dem Terminplan besteht.
+	 */
+	sollCent?: number | null;
+}
+
+/** Schlüssel für `terminplaene`: Auftragsnamen sind ohne Groß- und Kleinschreibung eindeutig. */
+export const planSchluessel = (name: string) => name.trim().toLocaleLowerCase('de-DE');
+
+/** Die Monatsaufstellung in Stufen (Ä2): Netto − Fixkosten − Gemeinschaft − Sparen − Spaß = frei. */
+export interface Stufen {
+	nettoCent: number;
+	fixkostenCent: number;
+	gemeinschaftCent: number;
+	/** Alle übrigen Aufträge (außer Fixkosten-Rate, Gemeinschaftskonto und Spaßkonto). */
+	sparen: { name: string; betragCent: number }[];
+	/** Der Spaßkonto-Auftrag, oder null, wenn es keinen gibt. */
+	spass: { name: string; betragCent: number } | null;
+	freiCent: number;
 }
 
 export interface Monatsaufstellung {
@@ -58,6 +97,9 @@ export interface Monatsaufstellung {
 	spassCent: number;
 	/** Bleibt nach den Daueraufträgen auf dem Gehaltskonto. */
 	verbleibtAufGehaltskontoCent: number;
+	/** Netto − alle Daueraufträge − in Modus 1 die Fixkosten (ungerundet). Keine Überweisung. */
+	freiCent: number;
+	stufen: Stufen;
 	dauerauftraege: Dauerauftrag[];
 	warnungen: string[];
 }
@@ -66,6 +108,8 @@ export const STANDARD_REST_RUNDUNG: Rundung = { schritt: 100, richtung: 'ab' };
 const ETF_RUNDUNG: Rundung = { schritt: 100, richtung: 'kaufm' };
 
 const istRest = (a: AuftragKonfig) => a.bausteine.some((b) => b.typ === 'rest');
+export const hatTerminplanTeil = (a: Pick<AuftragKonfig, 'bausteine'>) => a.bausteine.some((b) => b.typ === 'terminplan');
+const gleicherName = (a: string, b: string) => planSchluessel(a) === planSchluessel(b);
 /** Ziel der Rücklage. Die Aufrufer setzen zielkonto schon mit zielVon (WKN vor Konto) aus rueckstellung.ts. */
 const ziel = (r: Rueckstellung) => (r.zielkonto ?? '').trim();
 /** Ziele vergleichen ohne Rücksicht auf Groß- und Kleinschreibung, z. B. WKN „a0rpwh“ und „A0RPWH“. */
@@ -158,6 +202,7 @@ export function bausteinWert(b: Baustein, e: AufstellungEingaben): number {
 		case 'fixkosten':
 			return aufEuroAufrunden(e.fixkostenMonatlichCent);
 		case 'rest':
+		case 'terminplan':
 			return 0;
 	}
 }
@@ -165,10 +210,17 @@ export function bausteinWert(b: Baustein, e: AufstellungEingaben): number {
 export function berechneAufstellung(e: AufstellungEingaben): Monatsaufstellung {
 	const warnungen: string[] = [];
 	const betraege = new Map<AuftragKonfig, number>();
+	const ausPlan = new Map<AuftragKonfig, Pick<Dauerauftrag, 'terminplan' | 'sollCent'>>();
 	for (const a of e.auftraege) {
 		if (istRest(a)) continue;
-		const roh = a.bausteine.reduce((s, b) => s + bausteinWert(b, e), 0);
-		betraege.set(a, Math.max(0, runde(roh, a.rundung)));
+		const andere = a.bausteine.filter((b) => b.typ !== 'terminplan');
+		const soll = Math.max(0, runde(andere.reduce((s, b) => s + bausteinWert(b, e), 0), a.rundung));
+		if (hatTerminplanTeil(a)) {
+			// Betrag aus Actual, ohne Rundung; ohne zugeordneten Plan ist der Auftrag pausiert.
+			const plan = e.terminplaene?.[planSchluessel(a.name)] ?? null;
+			betraege.set(a, plan ? Math.max(0, plan.betragCent) : 0);
+			ausPlan.set(a, { terminplan: plan, sollCent: andere.length ? soll : null });
+		} else betraege.set(a, soll);
 	}
 	const summeFest = [...betraege.values()].reduce((s, b) => s + b, 0);
 	const fixkostenBleiben = e.modus === 1 ? e.fixkostenMonatlichCent : 0;
@@ -198,13 +250,40 @@ export function berechneAufstellung(e: AufstellungEingaben): Monatsaufstellung {
 		}
 	}
 
-	const dauerauftraege = e.auftraege.map((a) => ({ name: a.name, zielkonto: a.zielkonto, betragCent: betraege.get(a) ?? 0 }));
+	const dauerauftraege: Dauerauftrag[] = e.auftraege.map((a) => ({
+		name: a.name,
+		zielkonto: a.zielkonto,
+		betragCent: betraege.get(a) ?? 0,
+		...ausPlan.get(a)
+	}));
 	const summe = dauerauftraege.reduce((s, d) => s + d.betragCent, 0);
 	const verbleibt = e.nettoCent - summe;
+	const frei = verbleibt - fixkostenBleiben;
+
+	// Spaßkonto: der Auftrag mit diesem Zielkonto, sonst der Rest-Auftrag, sonst was frei bleibt.
+	const spassIndex = (() => {
+		const i = e.auftraege.findIndex((a) => gleicherName(a.zielkonto, 'Spaßkonto'));
+		return i >= 0 ? i : restAuftraege.length ? e.auftraege.indexOf(restAuftraege[0]) : -1;
+	})();
+	const istRate = (a: AuftragKonfig) => a.bausteine.some((b) => b.typ === 'fixkosten');
+	const istGemeinschaft = (a: AuftragKonfig) =>
+		a.bausteine.some((b) => b.typ === 'gemeinschaft') || gleicherName(a.zielkonto, 'Gemeinschaftskonto');
+	const summeVon = (f: (a: AuftragKonfig, i: number) => boolean) =>
+		e.auftraege.reduce((s, a, i) => s + (f(a, i) && i !== spassIndex ? dauerauftraege[i].betragCent : 0), 0);
+	const stufen: Stufen = {
+		nettoCent: e.nettoCent,
+		fixkostenCent: fixkostenBleiben + summeVon(istRate),
+		gemeinschaftCent: summeVon((a) => !istRate(a) && istGemeinschaft(a)),
+		sparen: dauerauftraege.filter((_, i) => i !== spassIndex && !istRate(e.auftraege[i]) && !istGemeinschaft(e.auftraege[i])).map((d) => ({ name: d.name, betragCent: d.betragCent })),
+		spass: spassIndex >= 0 ? { name: dauerauftraege[spassIndex].name, betragCent: dauerauftraege[spassIndex].betragCent } : null,
+		freiCent: frei
+	};
 	return {
 		fixkostenCent: e.modus === 2 ? aufEuroAufrunden(e.fixkostenMonatlichCent) : e.fixkostenMonatlichCent,
-		spassCent: restAuftraege.length ? (betraege.get(restAuftraege[0]) ?? 0) : Math.max(0, verbleibt - fixkostenBleiben),
+		spassCent: spassIndex >= 0 ? dauerauftraege[spassIndex].betragCent : Math.max(0, frei),
 		verbleibtAufGehaltskontoCent: verbleibt,
+		freiCent: frei,
+		stufen,
 		dauerauftraege,
 		warnungen
 	};
@@ -226,6 +305,8 @@ export function beschreibeAuftrag(a: AuftragKonfig): string {
 				return 'Rate für deine Fixkosten';
 			case 'rest':
 				return 'was übrig bleibt';
+			case 'terminplan':
+				return 'Betrag aus Actual';
 		}
 	});
 	const rundung = a.rundung && a.rundung.schritt > 1 ? `, ${rundungText(a.rundung)}` : '';

@@ -31,9 +31,9 @@
 
 <section class="section" aria-labelledby="auftraege-titel">
 	<div class="section-head"><h2 id="auftraege-titel">Daueraufträge</h2><span class="aside">am {data.ueberweisungstag}. vom Gehaltskonto</span></div>
-	<div class="card"><AuftragListe auftraege={data.auftraege} basis={data.planBasis} {ziele} /></div>
+	<div class="card"><AuftragListe auftraege={data.auftraege} basis={data.planBasis} {ziele} actual={data.actual} /></div>
 	<datalist id="ziele">{#each ziele as z (z)}<option value={z}></option>{/each}</datalist>
-	<p class="note">Die Beträge rechnet die App jeden Monat neu aus. „Was übrig bleibt“ gleicht alle Rundungen aus.</p>
+	<p class="note">Die Beträge rechnet die App jeden Monat neu aus. „Was übrig bleibt“ gleicht alle Rundungen aus.{#if data.actual}{' '}Mit „Betrag aus Actual“ gilt der Betrag des zugeordneten Terminplans; die übrigen Teile ergeben das Soll laut App.{/if}</p>
 </section>
 
 <section class="section" aria-labelledby="ruecklagen-titel">
